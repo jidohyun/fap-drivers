@@ -19,6 +19,11 @@ export function scanFails() {
   scanning = false;
   failed = true;
 }
+export function watchError() {
+  if (phase !== "open") return;
+  failed = true;
+  phase = "watchFailed";
+}
 export function close() {
   if (phase !== "open") return;
   phase = "waking";

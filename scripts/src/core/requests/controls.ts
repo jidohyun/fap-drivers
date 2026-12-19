@@ -227,7 +227,11 @@ export const openControls = (options: ControlsOptions): Controls => {
     items: items(),
     close: closeListenerOnce(async () => {
       closed = true;
-      changes.close();
+      try {
+        changes.close();
+      } catch (error) {
+        failures.push(error);
+      }
       wake?.();
       // Removing a bell may throw synchronously. Still join the scanner and
       // refuse each outstanding answer before reporting teardown failures.

@@ -183,7 +183,11 @@ export const openInbox = (options: InboxOptions): Inbox => {
     steers: steers(),
     close: closeListenerOnce(async () => {
       closed = true;
-      changes.close();
+      try {
+        changes.close();
+      } catch (error) {
+        failures.push(error);
+      }
       wake?.();
       await observe(unhang);
       await scanning;

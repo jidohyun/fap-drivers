@@ -25,10 +25,18 @@ export function disarm() {
   armed = false;
   phase = "closing";
 }
+export function watchFails() {
+  if (phase === "closing" && listening) phase = "removingBell";
+}
+export function reportFailure() {
+  if (phase !== "removingBell") return;
+  listening = false;
+  phase = "failed";
+}
 export function close() {
   if (phase !== "closing") return;
   listening = false;
   phase = "ended";
 }
-export const noLeak = () => phase !== "ended" || (!armed && !listening);
+export const noLeak = () => (phase !== "ended" && phase !== "failed") || (!armed && !listening);
 export const readyOnDispatch = () => phase !== "running" || (armed && listening);

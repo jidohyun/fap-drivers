@@ -17,8 +17,12 @@ export function inboxError() {
   if (phase !== "disarming") return;
   phase = "retiringAfterError";
 }
+export function controlWatchError() {
+  if (!listener || (phase !== "retiring" && phase !== "retiringAfterError")) return;
+  phase = "refusing";
+}
 export function closeControls() {
-  if (phase !== "retiring" && phase !== "retiringAfterError") return;
+  if (phase !== "retiring" && phase !== "retiringAfterError" && phase !== "refusing") return;
   listener = false;
   phase = "ended";
 }
