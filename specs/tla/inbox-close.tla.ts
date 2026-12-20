@@ -16,6 +16,9 @@ export function close() {
   takenAtClose = taken();
   phase = "closing";
 }
+export function watchError() {
+  if (phase === "closing") phase = "closingAfterError";
+}
 export function takeSteer() {
   if (phase !== "open" || steer !== "queued") return;
   steer = "taken";
@@ -25,10 +28,17 @@ export function takeControl() {
   control = "taken";
 }
 export function drain() {
-  if (phase !== "closing" || steer === "scanning" || control === "scanning") return;
+  if (
+    (phase !== "closing" && phase !== "closingAfterError") ||
+    steer === "scanning" ||
+    control === "scanning"
+  )
+    return;
   if (steer === "queued") steer = "follow_up";
   if (control === "queued") control = "refused";
   phase = "closed";
 }
+export const drained = () => phase !== "closed" || (steer !== "scanning" && control !== "scanning");
 export const noLateTake = () => phase === "open" || taken() === takenAtClose;
-export const noStrandedQueue = () => phase !== "closed" || (steer !== "queued" && control !== "queued");
+export const noStrandedQueue = () =>
+  phase !== "closed" || (steer !== "queued" && control !== "queued");

@@ -3,6 +3,12 @@ let active = true;
 let offered = true;
 let ended = false;
 let posted = false;
+let closed = false;
+export function closeAfterWatchError() {
+  closed = true;
+  posted = false;
+}
+export const refusedOnClose = () => !closed || !posted;
 let sent = 0;
 let invalid = false;
 // A leaf can only be targeted through its direct parent. A control addressed
@@ -13,6 +19,7 @@ export function wrongParent() {
   misdirected = true;
 }
 export function post() {
+  if (closed) return;
   misdirected = false;
   posted = true;
 }

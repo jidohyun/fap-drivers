@@ -367,6 +367,8 @@
       "id": "inbox-failure",
       "spec": "specs/tla/inbox-failure.tla.ts",
       "watch": [
+        "scripts/tests/listener-watch.test.ts",
+        "scripts/src/core/disk/tail.ts",
         "scripts/src/core/turn-runner/inbox.ts",
         "scripts/src/core/thread-store/inbox-bell.ts",
         "scripts/src/core/thread-store/steers.ts",
@@ -432,6 +434,7 @@
       "id": "control-drain",
       "spec": "specs/tla/control-drain.tla.ts",
       "watch": [
+        "scripts/tests/listener-watch.test.ts",
         "scripts/src/core/requests/controls.ts",
         "scripts/src/core/thread-store/inbox-bell.ts",
         "scripts/src/core/disk/files.ts",
@@ -518,6 +521,8 @@
       "id": "listener-handoff",
       "spec": "specs/tla/listener-handoff.tla.ts",
       "watch": [
+        "scripts/tests/listener-watch.test.ts",
+        "scripts/src/core/disk/tail.ts",
         "scripts/src/core/thread-store/inbox-bell.ts",
         "scripts/src/core/requests/controls.ts",
         "scripts/src/core/turn-runner/inbox.ts",

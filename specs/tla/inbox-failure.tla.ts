@@ -21,11 +21,16 @@ export function writeError() {
   write = "failed";
   failed = true;
 }
+export function watchError() {
+  if (phase !== "open") return;
+  failed = true;
+  phase = "watchFailed";
+}
 export function close() {
-  if (phase === "open") phase = "joining";
+  if (phase === "open" || phase === "watchFailed") phase = "joining";
 }
 export function bellError() {
-  if (phase !== "open") return;
+  if (phase !== "open" && phase !== "watchFailed") return;
   failed = true;
   phase = "joining";
 }

@@ -5,9 +5,23 @@ let decision = "free";
 let scanned = false;
 let withdrawn = false;
 let replaced = false;
+let closing = false;
+let promoted = false;
 let staleWrite = false;
 
+// Even a failed watch close must drain a captured steer through the same claim.
+export function watchFails() {
+  closing = true;
+}
+export function promoteOnDrain() {
+  if (!closing || !scanned || owner === "absent" || decision !== "free") return;
+  decision = "taken";
+  promoted = true;
+  staleWrite = owner === "second";
+}
+export const promotionOwned = () => !promoted || (owner === "first" && !withdrawn);
 export function scan() {
+  if (closing) return;
   if (owner === "first") scanned = true;
 }
 export function withdraw() {

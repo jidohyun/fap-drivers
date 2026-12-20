@@ -24,17 +24,35 @@ export function closeControls() {
   controls = "draining";
   controlBell = "none";
 }
+export function watchFailsInbox() {
+  if (inbox !== "open") return;
+  inbox = "watchFailed";
+}
+export function continueInbox() {
+  if (inbox !== "watchFailed") return;
+  inbox = "drainingAfterError";
+  steerBell = "none";
+}
 export function completeInbox() {
   if (inbox === "draining") inbox = "done";
 }
 export function failInbox() {
-  if (inbox === "draining") inbox = "failed";
+  if (inbox === "draining" || inbox === "drainingAfterError") inbox = "failed";
+}
+export function watchFailsControls() {
+  if (controls !== "open") return;
+  controls = "watchFailed";
+}
+export function continueControls() {
+  if (controls !== "watchFailed") return;
+  controls = "drainingAfterError";
+  controlBell = "none";
 }
 export function completeControls() {
   if (controls === "draining") controls = "done";
 }
 export function failControls() {
-  if (controls === "draining") controls = "failed";
+  if (controls === "draining" || controls === "drainingAfterError") controls = "failed";
 }
 const settled = () =>
   (inbox === "done" || inbox === "failed") && (controls === "done" || controls === "failed");
@@ -46,5 +64,6 @@ export function handoff() {
 }
 export const reachable = () => !successor || (steerBell === "new" && controlBell === "new");
 export const drained = () => !successor || settled();
-export const noOldInbox = () => inbox === "open" || steerBell !== "old";
-export const noOldControls = () => controls === "open" || controlBell !== "old";
+export const noOldInbox = () => inbox === "open" || inbox === "watchFailed" || steerBell !== "old";
+export const noOldControls = () =>
+  controls === "open" || controls === "watchFailed" || controlBell !== "old";
