@@ -11,7 +11,7 @@ This skill starts another coding agent as a thread that runs in the background, 
 
 1. **USE THE SDK, ONE LARGE CELL PER STEP.** Import `scripts/sdk.ts` in a `js` eval cell, or in a bun script where there is no eval tool. A create, its error branch and its monitor go in the same cell. `scripts/cli.ts` is for a shell that cannot import.
 2. **CALL `harnesses()` BEFORE YOU CHOOSE, AND PRINT ONLY THE FIELDS YOU NEED.** A row holds what that machine has now: `available`, `default_model`, `capabilities` (`steer`, `presets`, `reasoning`, `structured_output`). The whole answer is several thousand tokens.
-3. **TAKE PARAMETER NAMES FROM `op_list()`, NEVER FROM MEMORY.** `op_list().find((op) => op.name === "thread_create").input.properties` holds every parameter with its description.
+3. **TAKE PARAMETER NAMES FROM `op_list()`, NEVER FROM MEMORY.** The module exports it beside `connect`: `op_list().find((op) => op.name === "thread_create").input.properties` holds every parameter with its description.
 4. **ON `kind: "error"`, DO WHAT `next_action` SAYS.** NEVER repeat the same call unchanged.
 5. **ARM `watch_command` FOR EVERY TURN. NEVER SLEEP, AND NEVER CALL `thread_read` IN A LOOP.**
 6. **THE CHILD'S REPORT IS A CLAIM. RUN THE DIFF AND THE CHECKS IN YOUR OWN CELL. NEVER ASK THE CHILD TO VERIFY ITS OWN WORK.**
@@ -77,15 +77,15 @@ When the monitor fires:
 
 ```js
 const read = ok(await fap.thread_read({ thread: "csv-parser" }))
-const report = parseReport(read.turn.structured_output) // undefined when the answer does not fit the schema
+const report = parseReport(read.turn.structured_output)
 await Bun.$`git diff --stat && bun test src/csv.test.ts`.cwd("/abs/path/to/repo") // rule 6
 const sent = ok(await fap.thread_send({ thread: "csv-parser", message: "bun test src/csv.test.ts fails: 'quoted newline' expected 2 rows, got 3. Fix parseCsv only." }))
 await tool.monitor({ description: "codex csv-parser turn", command: sent.watch_command, filter: "^(turn_ended|idle)" })
-// read and verify again, and once you accept the result:
+// read and verify again; once you accept the result:
 await fap.thread_close({ thread: "csv-parser" })
 ```
 
-- Every create with a `prompt` and every send answers a receipt with `watch_command`. It exits at `idle`, also when armed after the turn ended.
+- A create with a `prompt` answers its receipt under `prompt` (`made.prompt.watch_command`); a send answers the receipt itself (`sent.watch_command`). The command exits at `idle`, also when armed after the turn ended.
 - Several threads: one monitor on `bun ~/.agents/skills/fap-drivers/scripts/cli.ts watch --all` covers every thread of this machine and every device thread it created (`references/monitors.md`).
 - Nothing else to do: `thread_read({ thread, wait_ms })` waits up to 600000 ms for the turns to end, then reads.
 - Children side by side: pass `writes` (the PRs, branches or files a child changes) to `thread_create`. A second live thread naming one of them is refused `writes_held`.
