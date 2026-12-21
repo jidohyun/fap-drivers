@@ -22,6 +22,8 @@ await tool.monitor({
 
 The `description` field is required by the monitor tool. `--from <turn>` makes the watch print that turn and every later one from their start, so a watch armed after the turn ended still prints its `turn_ended` and exits. Without `--follow` it exits after `idle`, once no runner holds the thread.
 
+The monitor tool has a deadline of its own, and when it passes it kills the watch, not the thread: the turn goes on with nobody following it. For a turn that may outlast that deadline, give the monitor a longer one (`timeout_ms` on omo's `tool.monitor`), and when a watch was killed, arm the same `watch_command` again: `--from` prints the turn from its start.
+
 ## Line formats
 
 `watch` prints one line per event, starting with the kind and the turn id. Text is folded to one line and cut at 200 characters, with `[cut N chars]` appended.
