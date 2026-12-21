@@ -14,7 +14,7 @@ This skill starts another coding agent as a thread that runs in the background, 
 3. **TAKE PARAMETER NAMES FROM `op_list()`, NEVER FROM MEMORY.** `op_list().find((op) => op.name === "thread_create").input.properties` holds every parameter with its description.
 4. **ON `kind: "error"`, DO WHAT `next_action` SAYS.** NEVER repeat the same call unchanged.
 5. **ARM `watch_command` FOR EVERY TURN. NEVER SLEEP, AND NEVER CALL `thread_read` IN A LOOP.**
-6. **THE CHILD'S REPORT IS A CLAIM. VERIFY THE RESULT YOURSELF.**
+6. **THE CHILD'S REPORT IS A CLAIM. RUN THE DIFF AND THE CHECKS IN YOUR OWN CELL. NEVER ASK THE CHILD TO VERIFY ITS OWN WORK.**
 7. **CLOSE THE THREAD ONCE YOU ACCEPT ITS RESULT.** An open thread keeps its `writes` and its handover folder.
 8. **NEVER PUT A SECRET IN A PROMPT OR A MESSAGE.** Both are stored in `request.json`.
 
@@ -22,7 +22,7 @@ This skill starts another coding agent as a thread that runs in the background, 
 
 Hand over work whose shape you can write down: an implementation behind an interface you defined, a page or component against tokens you named, a mechanical change across files, a script with a known input and output, the same check on another machine. Keep work whose requirements are still open: architecture, a data model, a protocol, concurrency, security, a migration. A child writes plausible code there with faults a quick read misses.
 
-You settle the contract: types, signatures, file list, the commands that must pass. If you cannot write it yet, the task is not ready to hand over. The child builds to it, and you verify.
+You settle the contract: types, signatures, file list, the commands that must pass. If you cannot write it yet, the task is not ready to hand over.
 
 ## Choosing a harness
 
@@ -40,7 +40,7 @@ You settle the contract: types, signatures, file list, the commands that must pa
 | `opencode` | OpenCode over ACP, any `provider/model` it lists, free `opencode/*` models included |
 | `t3code` | A thread in T3 Code on any provider it runs; needs T3 Code running on that machine; model `<provider>/<model>` |
 
-`permission_preset` is `full-access` (the default), `auto`, `accept-edits` or `read-only`. A preset, a reasoning level or a steer the harness lacks is refused with `unsupported` and lists what is supported. A harness offers surfaces, tried in order: a row's capabilities are its first available surface's, a thread keeps the surface create chose, and `thread_create({ surface })` forces one. `harnesses({ account: true })` adds each row's sign-in, read without a turn. The full table and each driver: `references/harnesses.md`.
+`permission_preset` is `full-access` (the default), `auto`, `accept-edits` or `read-only`. A preset, a reasoning level or a steer the harness lacks is refused with `unsupported` and lists what is supported. A harness offers surfaces, tried in order: a row's capabilities are its first available surface's, a thread keeps the surface create chose, and `thread_create({ surface })` forces one. `harnesses({ account: true })` adds each row's sign-in. The full table and each driver: `references/harnesses.md`.
 
 ## One worked call
 
@@ -78,8 +78,9 @@ When the monitor fires:
 ```js
 const read = ok(await fap.thread_read({ thread: "csv-parser" }))
 const report = parseReport(read.turn.structured_output) // undefined when the answer does not fit the schema
+await Bun.$`git diff --stat && bun test src/csv.test.ts`.cwd("/abs/path/to/repo") // rule 6
 const sent = ok(await fap.thread_send({ thread: "csv-parser", message: "bun test src/csv.test.ts fails: 'quoted newline' expected 2 rows, got 3. Fix parseCsv only." }))
-// sent.watch_command: arm it as above, read again, and once you accept the result:
+// sent.watch_command: arm it as above, read and verify again, and once you accept the result:
 await fap.thread_close({ thread: "csv-parser" })
 ```
 
@@ -91,7 +92,7 @@ await fap.thread_close({ thread: "csv-parser" })
 
 ## Attaching files
 
-Pass `attachments`, up to 20 absolute paths of files on the thread's machine, to `thread_create` or `thread_send` beside `prompt`, `message` or `content`. A path written in the prompt is only text; an attachment is handed to the harness as a file.
+Pass `attachments`, up to 20 absolute paths of files on the thread's machine, to `thread_create` or `thread_send` beside `prompt`, `message` or `content`. A path written in the prompt is only text.
 
 ```js
 await fap.thread_send({ thread: "csv-parser", message: "When does the UI first diverge from the design?", attachments: ["/abs/path/recording.mp4", "/abs/path/design.png"] })
@@ -103,7 +104,7 @@ Codex takes video, images and audio natively, and uploads an attached video to O
 
 - Scope: `git diff --stat` against the files the brief allowed. A change outside them is a defect.
 - Contract: read the diff against the contract you wrote: names, signatures, dependencies.
-- Checks: run the brief's verify commands yourself. The exit codes in the report are a claim. A thread created with `checks` has the runner run them after every turn: the receipts in `turn.checks` are observations.
+- Checks: run the brief's verify commands yourself. A thread created with `checks` has the runner run them after every turn: the receipts in `turn.checks` are observations.
 - Screen: for anything visible, render it and look, at 390 and 1440 px at least.
 - `deviations` and `unverified` in the report: each entry is a question you close.
 - `turn.status` other than `success`, a `structured_error`, or `parseReport` returning `undefined`: the turn did not deliver what was asked. Read `turn.error` and the transcript items.
@@ -133,7 +134,7 @@ await fap.thread_read({ thread: `build-box/${far.thread.thread}` })
 
 ## Credentials
 
-A runner runs with the environment of the call that started it. Hand a credential at connect time and read the value from your vault inside the cell, never as a literal: `connect({ env: { ...process.env, SOME_KEY: value } })`, or `connect({ secrets: { HEADER: value } })` for a header whose secret piece must be hidden. The values reach the runner over a pipe and are replaced with `<handed value>` wherever a child's output holds them. A call that cannot hand them over is refused before anything is created or queued and names them in `details.names`. Every rule and refusal: `references/sdk.md` section 1, "Handing credentials".
+A runner runs with the environment of the call that started it. Hand a credential at connect time and read the value from your vault inside the cell, never as a literal: `connect({ env: { ...process.env, SOME_KEY: value } })`, or `connect({ secrets: { HEADER: value } })` for a header whose secret piece must be hidden. A call that cannot hand them over is refused before anything is created or queued and names them in `details.names`. Every rule and refusal: `references/sdk.md` section 1, "Handing credentials".
 
 ## Lanes and `omo-skills`
 
