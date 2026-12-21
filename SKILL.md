@@ -80,11 +80,12 @@ const read = ok(await fap.thread_read({ thread: "csv-parser" }))
 const report = parseReport(read.turn.structured_output) // undefined when the answer does not fit the schema
 await Bun.$`git diff --stat && bun test src/csv.test.ts`.cwd("/abs/path/to/repo") // rule 6
 const sent = ok(await fap.thread_send({ thread: "csv-parser", message: "bun test src/csv.test.ts fails: 'quoted newline' expected 2 rows, got 3. Fix parseCsv only." }))
-// sent.watch_command: arm it as above, read and verify again, and once you accept the result:
+await tool.monitor({ description: "codex csv-parser turn", command: sent.watch_command, filter: "^(turn_ended|idle)" })
+// read and verify again, and once you accept the result:
 await fap.thread_close({ thread: "csv-parser" })
 ```
 
-- Every create with a `prompt` and every send answers a receipt with `watch_command`. It prints one line per event of that turn and exits at `idle`, also when armed after the turn ended.
+- Every create with a `prompt` and every send answers a receipt with `watch_command`. It exits at `idle`, also when armed after the turn ended.
 - Several threads: one monitor on `bun ~/.agents/skills/fap-drivers/scripts/cli.ts watch --all` covers every thread of this machine and every device thread it created (`references/monitors.md`).
 - Nothing else to do: `thread_read({ thread, wait_ms })` waits up to 600000 ms for the turns to end, then reads.
 - Children side by side: pass `writes` (the PRs, branches or files a child changes) to `thread_create`. A second live thread naming one of them is refused `writes_held`.
@@ -119,7 +120,7 @@ When a check fails, send the evidence with `thread_send`: the command and its ou
 ```js
 const box = fap.device("build-box")
 ok(await box.install())                    // clone or update this skill there and link it
-ok(await box.harnesses({ account: true })) // surfaces, binary, version, sign-in
+ok(await box.harnesses({ account: true }))
 const far = ok(await box.thread_create({ harness: "agy", cwd: "/abs/path/on/build-box", prompt: "..." }))
 await tool.monitor({ description: "agy on build-box turn", command: far.prompt.watch_command, filter: "^(turn_ended|idle)" })
 await fap.thread_read({ thread: `build-box/${far.thread.thread}` })
