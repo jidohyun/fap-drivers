@@ -22,6 +22,32 @@ Bun 1.5.0 or newer runs the sources directly and the SDK has no runtime dependen
 `thread_create` and `thread_send` take `attachments`: 1 to 20 absolute paths of regular files on the machine that runs the thread, checked there. Each becomes a `resource_link` block after the text (`uri` its `file://` URL, `name` its basename, `mime_type` by extension, `application/octet-stream` when unknown), so they need `prompt`, `message` or `content` beside them. A relative path, a missing file or more than 20 is refused `invalid_arguments`. What a harness does with a link is its driver's: Codex app-server sends video through Video Understanding, images as `localImage` and audio as `localAudio` (`references/harnesses.md`).
 
 ```js
+const watching = await fap.thread_create({
+  harness: "codex",
+  model: "gpt-6.3-astra",
+  cwd: "/abs/path/to/workspace",
+  prompt: "When does the UI first diverge from the design? Give timestamps and what is said.",
+  attachments: ["/abs/path/recording.mp4", "/abs/path/design.png"],
+})
+await fap.thread_send({ thread: watching.thread.thread, message: "Compare with this take.", attachments: ["/abs/path/take-2.webm"] })
+```
+
+On Codex (`app-server`, `app-server-own`) each file goes the way Codex itself takes it:
+
+| File | Reaches Codex as |
+|---|---|
+| MP4, WebM, MOV | OpenAI's Video Understanding app (`connector_openai_video_tool`): Codex uploads the original, and the model reads the windows, frame rates and audio it chooses, again on follow-ups |
+| PNG, JPEG, WebP, GIF | a native image input (`localImage`) |
+| WAV, MP3, M4A, AAC, FLAC, OGG | a native audio input (`localAudio`) |
+| anything else | its path, for the agent to open with its own tools |
+
+- Video needs Video Understanding on the ChatGPT account Codex is signed in to. A thread without it ends the turn `error` saying so; nothing is sampled into frames instead. OpenAI takes MP4 and WebM up to 512 MB.
+- Codex uploads an attached video to OpenAI when the model reads it, so attach only files you may share.
+- Up to 20 files a call. For a thread on another machine, the paths are that machine's.
+- Other harnesses get each attachment as a `resource_link` block, which a text-only harness reads as its `file://` URL.
+- Media you hold as bytes, not as a file, still goes as `content` blocks (`image`, `audio`: base64 `data` and `mime_type`, 5 MiB a block).
+
+```js
 const { connect, harness, brief, REPORT_SCHEMA, parseReport, eventLine, LEVELS, PRESETS } =
   await import(`${process.env.HOME}/.agents/skills/fap-drivers/scripts/sdk.ts`)
 ```
@@ -36,7 +62,7 @@ const { connect, harness, brief, REPORT_SCHEMA, parseReport, eventLine, LEVELS, 
 | `skill_roots` | `$FAP_DRIVERS_SKILL_ROOTS` (path list), else omo's skill folders | Folders whose skills are handed over |
 | `memory_root` | `$FAP_DRIVERS_MEMORY_ROOT`, else `~/.omo/memory/agents` | Where omo keeps per-project memory |
 | `home` | the given env's `HOME`, else the user's home | |
-| `env` | `process.env` | The environment every child of this client starts with; a name set to `""` where this process has a value reaches the child as an empty value, other empty values are dropped. A plain `env` value is hidden only as a whole (`<handed value>` in output, events, results and errors); values under 8 characters are refused (`env_value_too_short`). `SKILL.md`'s Credentials section has the details |
+| `env` | `process.env` | The environment every child of this client starts with; a name set to `""` where this process has a value reaches the child as an empty value, other empty values are dropped. A plain `env` value is hidden only as a whole (`<handed value>` in output, events, results and errors); values under 8 characters are refused (`env_value_too_short`). "Handing credentials" below has the details |
 | `secrets` | none | Explicit secret env values handed to children alongside `env`, hidden piece by piece (raw, JSON-escaped, and ASCII-escaped) across output, events, results, errors, and publications; names in `env` cannot be repeated here (`env_secret_duplicate`), and any masked piece (ignoring a leading auth scheme) under 8 characters is refused (`secret_too_short_to_mask`) |
 | `handed_env` | none | What a calling machine handed over; the device CLI sets it from `--envelope` so those values are compared and handed on as received |
 | `tools` | none | The eval cell's `tool` object; with it, `omo` threads are created and driven through your thread tools |
@@ -45,6 +71,12 @@ const { connect, harness, brief, REPORT_SCHEMA, parseReport, eventLine, LEVELS, 
 A client has the thread calls of section 4, `here`, `device(name)`, `devices()`, `threadPort()`, `settings` (the resolved options) and `close()`, which stops this client's calls under way and its subscriptions on every route and lets its caller's route choices go (`references/link.md` section 3): a pipe another client of the same caller still rides goes on, and a later call chooses its route again.
 
 It also has `call(op, params)`, which runs any call of section 11 by its name, and `subscribe(params)` and `watch_all(signal?)` (section 7). Beside `connect`, the module exports `op_list()`, every call with its `name`, `description`, input schema (`input`), `access`, `retry` and `internal`, from which the command line and the MCP server are built; and `host`, what this machine answers another machine with: `answer_call` (a call sent by `cli.ts call`, `forward` or `call-forwarded`), `sent_on_stdin` (whether such a call arrived the way another machine sends one, its JSON on stdin; any other `cli.ts call` reads stdin only for `-`), `events` and `poll` (a thread's events, as a stream or as short reads), `selector` (how such a stream names its thread), `identity` (the machine id and skill revision a health check reports) and `serve_link`, the far end of the pipe route, which `cli.ts link serve` runs. The faces read an answer they hold as unknown JSON and a flag of their command line with three more exports: `isRecord(value)` (an object that is not an array), `asText(value)` (a string, else `undefined`) and `option(args, name)` (the word after the flag `name`, else `undefined`). The ACP agent face (section 11) takes the Agent Client Protocol from one more export, `acp`: `readFrames(stream)` (one JSON-RPC frame per line), `openConnection({ frames, write, serve, notified })` (a peer that answers requests under an `AbortSignal` that `$/cancel_request` fires, and sends its own), `ERRORS` and `RpcRefusal` (the codes ACP gives a meaning, and an error answered with one), `toAcp` and `toFap` (camelCase field names there, snake_case here, `_meta` and a tool's raw input and output left as they are), and `newUnfolding(version)` and `unfoldEvent(event, turn, unfolding)` (an event of the entity vocabulary as the `session/update` objects it goes out as on `v1` or `v2`).
+
+### Handing credentials
+
+A runner starts when a turn is queued and none is working the thread, and it runs with the environment of the call that started it; it lives until the queue is empty. To hand one credential to a child, pass it at connect time, `connect({ env: { ...process.env, SOME_KEY: value } })`, and read the value from your vault inside the cell, never as a literal. The environment is not written to the thread's files. A child on another machine gets what `env` adds to your own environment as it was at connect (a value your process sets later changes nothing) on top of that machine's, and a name you set to `""` is set to the empty value there (and here); only names that describe this machine or session are not handed over (`PATH`, `HOME`, `PWD`, `OLDPWD`, `SHLVL`, `_`, `TMPDIR`, `USER`, `LOGNAME`, `SHELL`, `HC_TERMINAL_ID`, `HC_SOCKET`, this SDK's `FAP_DRIVERS_*` settings and the omo session's `PI_SESSION_ID`, `PI_SESSION_FILE`, `PI_SESSION_CWD`, `OMO_PACKAGE_DIR`, `SENPI_PACKAGE_DIR`, `OMO_SDK_ROOT`, `OMO_CODING_AGENT_DIR`). Any other `OMO_*`, `PI_*` or `SENPI_*` name you set is refused with `env_reserved` (an omo child loses those namespaces), never withheld. The values travel in the call's stdin and reach the runner over a pipe, never a command line, a file or the environment of a helper on the way; a call whose runner never took them is refused and leaves no thread or turn behind. A call that cannot hand them over is refused with `unsupported` before anything is created or queued, naming them in `details.names`: `env_unsupported` (the device's skill predates handing them over, so nothing ran there; `device(name).install()` updates it), `env_relay` (an `omo` thread created or sent to through your thread tools, or an `omo` relay thread, whose session the omo CLI opens on the device; neither takes an environment from here), `env_scrubbed` (the harness's driver scrubs them from its child, or a certificate path it names is unusable), `env_not_applied` (a runner already working the thread started without them) and `env_changed_while_running` (it started with other values for them; send again once the thread is idle). A runner keeps only salted hashes of the values it was handed, never the values, and a turn that still reaches a runner with other values ends in an `error` result reading `env_changed_while_running`, and one whose child would start without them (a certificate path gone by then) reading `env_scrubbed`, without running; a steer that becomes a turn keeps its own sender's values. Never put a secret in a message: messages are stored in `request.json`, and the `omo` relay carries the message on a command line.
+
+What is hidden, and what is not. A value handed through `env` is hidden as a whole: wherever a child's output, an event, a result or an error holds the whole value (raw, JSON-escaped or ASCII-escaped), it is replaced with `<handed value>` before it is kept or answered, and a stored string that would still hold it is refused. A value shorter than 8 characters is refused at connect (`env_value_too_short`), and so are a value made only of whitespace and JSON structure (`env_value_structural`) and one that could spell itself through the marker (`env_in_marker`). To hand a constructed header or structured credential without exposing its secret piece, pass it in `connect({ secrets: { HEADER: value } })`: `secrets` cannot repeat a name already in `env` (`env_secret_duplicate`), requires each masked part (including after a leading auth scheme such as `Bearer `) to be at least 8 characters (`secret_too_short_to_mask`), hides each piece across raw, JSON-escaped, and ASCII-escaped forms, and refuses with `env_unsupported` on devices whose skill predates `secrets`.
 
 ## 2. Results and error codes
 
@@ -84,9 +116,26 @@ A `thread` parameter takes, on this machine: the id, the alias, the name, or 8 o
 
 ## 4. Thread calls
 
-A create with `prompt` or `content` reads the runner machine's `defaults.json` (see [machine defaults](../SKILL.md#pair-with-omo-skills)). `defaults: false` bypasses the file, including a malformed one. Thread views report the effective `skills`; thread and fleet views include `default_skills` and `preamble` only when applied. If the first turn never arrives or the harness loses its session, the runner replays the stored header without rereading the file.
+A create with `prompt` or `content` reads the runner machine's `defaults.json` ("Machine defaults" below). `defaults: false` bypasses the file, including a malformed one. Thread views report the effective `skills`; thread and fleet views include `default_skills` and `preamble` only when applied. If the first turn never arrives or the harness loses its session, the runner replays the stored header without rereading the file.
 
 Section 11 lists every parameter of every call as the registry declares it. This section says what the calls do with them.
+
+### Machine defaults
+
+When starting a child on a non-omo harness with shell access (`claude`, `codex`, `agy`, `agy-acp`, `fx`, `omp`, `t3code`, `claude-acp`, `opencode`), pass `skills: ["omo-skills", ...]` when `omo-skills` is installed on that machine so the child loads live omo memory and skills before working. Skip `omo-skills` for `omo` and `omo-compatible` (they are already omo).
+
+To make this automatic, create `~/.config/fap-drivers/defaults.json` **on the machine that runs the child**:
+
+```json
+{
+  "skills": ["omo-skills"],
+  "preamble": "Load the project's memory before starting."
+}
+```
+
+Both fields are optional. By default this skips `omo` and `omo-compatible`. Set `harnesses` to an explicit allowlist to replace that rule; `exclude_harnesses` always wins. A create with `prompt` or `content` takes the default skills first, then the caller's `skills`, keeping the first occurrence of each name. `skills: []` adds nothing; `defaults: false` skips both machine settings and still honors explicit skills. Creating an idle thread does not read or defer defaults.
+
+The header names each handed skill and its absolute `SKILL.md` path. A missing or excluded default skill refuses the create: install it, change `handover` (`include`, `exclude`, `roots`), or opt out. Native harnesses can still activate explicit names they resolve themselves. A forwarded process create uses only the receiver's config and paths; a foreign relay or an omo thread created through caller-owned thread tools has no target-side FAP create and receives no controller defaults. Preambles are visible in thread and fleet views; do not put secrets in them.
 
 ### `thread_create(params)`
 
@@ -400,6 +449,8 @@ An optional `tools.callById({ op, device, thread, ...params })` handles a relay 
 Each call is declared once, as an op under `scripts/src/ops/`. The SDK, the command line (`cli.ts call <op>`, `cli.ts thread <verb>`) and the MCP server (`cli.ts mcp`) are built from that declaration, and the table below is rendered from it by `op_list()`. In `scripts/`, `bun tools/render-reference.ts` checks that the table here is the rendered one and `--write` renders it again; a test runs the same check, so a schema changed without `--write` fails `bun run verify`.
 
 The command line and the MCP server run a call on another machine as `fap.device(name)` does. `cli.ts thread <verb>`, `install`, `harnesses` and `models` take `--device <name>`, and every MCP tool takes an optional `device` argument beside the call's own, except `devices` and `fleet`, which answer for every machine at once. `cli.ts thread <verb>` prints a refusal from that machine, such as `device_unavailable` for one that does not answer, as `error: <code>: <message>` and exits 1, and an MCP tool returns it with `isError: true`. `device` belongs to the faces and is no parameter of the call, so the table below does not list it; a thread named `<device>/<thread>` reaches its machine without it.
+
+From a shell, `bun ~/.agents/skills/fap-drivers/scripts/cli.ts thread send --thread <t> --message - --wait` reads the message from stdin, prints the reply, and exits 0 when the turn succeeded, 1 when it failed, was canceled, interrupted or lost, when the call was refused or its steer failed, or when a turn sent after it hides its outcome (read the thread then), and 2 when `--wait-ms` ran out first. A usage error exits 64; `cli.ts thread <verb> --help` lists a verb's flags.
 
 `cli.ts acp --harness <id> [--surface <id>] [--device <name>] [--preset <preset>] [--keep-running]` is an ACP agent on stdin and stdout, for an editor started with that command. A session is a thread of that harness, on this machine or on `<name>`, and a session id is a bare thread id: a thread's name, a `<device>/` address or a thread of another harness is refused (`-32602`, or `-32002` for another harness's thread) before the host is asked anything. `initialize` answers v1 or v2, the highest at or below the version asked (`-32022` naming both below 1), with the harness's capabilities: for a surface on the ACP wire whose probe spoke that version, the agent's own capability objects and `_meta` at the same paths.
 

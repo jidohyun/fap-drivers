@@ -14,6 +14,26 @@ Every child loses an empty or missing `SSL_CERT_FILE` or `SSL_CERT_DIR` from its
 
 Contents: agy, agy-acp, claude, claude-acp, codex, fx, omp, omo, omo-compatible, opencode, t3code, signing in without a browser.
 
+## At a glance
+
+What each harness is for and how it is driven by default. A machine can differ (a default model set in its config, a binary that is missing): `harnesses()` on that machine is what holds.
+
+| id | Good for | Surfaces, in the order create tries them | Steer a running turn | Structured output | Presets | Message travels |
+|---|---|---|---|---|---|---|
+| `agy` | Frontend, visual work, simple builds; default `gemini-4-neon-high` | `default` | no | native | all four | stdin |
+| `agy-acp` | agy with live text, thinking and tool events, and a conversation a person can open in agy's own TUI while the thread is idle | `acp-v1` | no | prompted | all four | ACP frame on stdin |
+| `claude` | Code in a real repository; default `opus` | `sdk` (Agent SDK), `print`, `terminal` | yes on `sdk` | native | all four; `full-access` on `terminal` | SDK stream, else stdin |
+| `claude-acp` | Claude Code over ACP (`claude-agent-acp`) | `acp-v1`, `acp-v2` | no | prompted | all four | ACP `session/prompt` |
+| `codex` | Code; default `gpt-6-astra` | `app-server` (a running server), `app-server-own`, `exec`, `terminal` | yes on both app-server surfaces | native | all four on app-server; `full-access`, `auto`, `read-only` on `exec`; `full-access` on `terminal` | JSON-RPC on stdio or the server's socket, else stdin |
+| `fx` | Vercel Labs fx. Uses the saved model unless specified. Select a connection with `extra_args: ["--provider", "name"]` | `default` | no | prompted | `full-access`, `auto` | stdin |
+| `omp` | Code with any `provider/model` | `default` | yes | prompted | all four | RPC frame on stdin |
+| `omo` | An omo session with omo's own skills and memory, on any device of the account | `default` | yes | prompted | `full-access`, `auto`, `accept-edits`, `read-only` | in process (omo's thread SDK), or your thread tools |
+| `omo-compatible` | omo, senpi or pi as a local process | `default` | yes | prompted | `full-access`, `auto`, `accept-edits`, `read-only` | RPC frame on stdin |
+| `opencode` | OpenCode over ACP (`opencode acp`), any `provider/model` it lists, free `opencode/*` models included | `acp-v1` | no | prompted | `full-access`, `read-only` | ACP `session/prompt` |
+| `t3code` | A thread in T3 Code on any provider it runs (Codex, Claude, Cursor, Grok, OpenCode, omo and others); needs T3 Code running on that machine; model `<provider>/<model>`, default T3's own | `mcp` (the running T3 Code server) | yes | native | all four, cut to the provider and the sign-in | T3 MCP call over loopback HTTP |
+
+The presets are `full-access` (the default), `auto`, `accept-edits` and `read-only`. A preset, a reasoning level or a steer the harness lacks is refused with `unsupported` and lists what is supported. `harnesses()` returns each harness's surfaces and whether each one is on that machine; a row's capabilities are its first available surface's. `harnesses({ account: true })` adds each row's sign-in, read through that surface without a turn. A thread keeps the surface create chose; `thread_create({ surface })` forces one.
+
 ## Interactive terminal
 
 Use `terminal-interactive` only with someone watching the terminal. Check the selected harness's
