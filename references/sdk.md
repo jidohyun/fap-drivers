@@ -102,7 +102,7 @@ Section 11 lists every parameter of every call as the registry declares it. This
 | `permission_preset` | `full-access` | `full-access`, `auto`, `accept-edits`, `read-only`, as the harness lists |
 | `skills` | none | Handed-over skills the first turn must activate. Needs `prompt` or `content` |
 | `handover` | `"all"` | `"all"`, `"none"` or `{ include, exclude, roots }`; ignored by `native` harnesses |
-| `memory` | `"auto"` | `"auto"` or `{ dirs }` |
+| `memory` | `"auto"` | `"auto"` (the memory of the working folder, its parents and the home) or `{ dirs }`, exactly the folders named; `{ dirs: [] }` hands no memory over |
 | `parent` | `"auto"` | `"auto"` (the calling omo session), `"none"`, or `{ thread, session_file?, origin? }` |
 | `origin` | the caller | Who creates the thread (`references/fleet.md` section 1). Worked out from the caller's environment; a device create carries the calling machine's. Recorded once in `thread.json` |
 | `add_dirs` | none | Extra folders, resolved against `cwd`. On the ACP wire they join the thread's root set (each resolved through its symlinks, as `fs` and `terminal` requests are — walked per segment from an open root fd via `openat` (`O_NOFOLLOW | O_DIRECTORY`), `mkdirat`, and `fchdir`, plus `F_GETPATH` on macOS where `openat2` is absent, with lowercase per-component checks on guarded paths for case-insensitive volumes), and every session open tells the agent that root set less `cwd` as `additionalDirectories`; a surface with `capabilities.add_dirs: false` refuses them `unsupported`, reason `add_dirs_unsupported` |
