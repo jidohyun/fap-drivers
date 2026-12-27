@@ -99,8 +99,11 @@ const messageEnded = (state: Omo, message: Frame): Omo => {
         answered: true,
         failure: asText(message["errorMessage"]) ?? "the model request failed",
       };
-    default:
-      return { ...state, answered: true };
+    default: {
+      // The harness retries inside a turn, so an answer after an error or abort recovered from it.
+      const { failure: _recovered, ...rest } = state;
+      return { ...rest, answered: true, aborted: false };
+    }
   }
 };
 

@@ -9,6 +9,7 @@ import { parseEvent } from "../src/core/events/transcript.ts";
 import { kit } from "../src/driver-kit/kit.ts";
 import type { Preset } from "../src/driver-kit/capabilities.ts";
 import { answerDialog } from "../src/driver-kit/omo-dialogs.ts";
+import { reduce, START } from "../src/driver-kit/omo-rpc-frames.ts";
 import { driver } from "../src/drivers/omo-compatible.ts";
 import { ok, quiet, quietAll, testEnv, WAIT_MS } from "./support/client.ts";
 import { makeRig, type Rig } from "./support/rig.ts";
@@ -162,6 +163,21 @@ test("a child that exits 78 with trust-load-mismatch ends the turn in error carr
 
   expect(read.turn).toMatchObject({ status: "error" });
   expect(read.turn?.error).toContain("trust-load-mismatch");
+});
+
+test.each([
+  [["error", "stop"], { answered: true, aborted: false }],
+  [["error", "aborted", "toolUse", "stop"], { answered: true, aborted: false }],
+  [["toolUse", "error"], { answered: true, aborted: false, failure: "429: busy" }],
+  [["toolUse", "aborted"], { answered: true, aborted: true }],
+])("a turn whose assistant messages stop with %j ends as its last one did", (stops, expected) => {
+  const ended = stops.reduce((state, stopReason) => {
+    const failed = stopReason === "error" ? { errorMessage: "429: busy" } : {};
+    const message = { role: "assistant", stopReason, ...failed };
+    return reduce(state, { type: "message_end", message }, undefined)[0];
+  }, START);
+
+  expect(ended).toStrictEqual(expected);
 });
 
 const askedTurn = async (preset: Preset, extra: Names = {}) => {
