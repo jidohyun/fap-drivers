@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { capabilities, wait } from "../src/drivers/t3code/client.ts";
 import { connect, logoutHere, usableHere, type Where } from "../src/drivers/t3code/connect.ts";
 import { grantFile } from "../src/drivers/t3code/auth.ts";
+import { startTurn } from "../src/drivers/t3code/start.ts";
 import {
   openSession,
   post,
@@ -102,6 +103,42 @@ test("a tool's refusal carries T3's code, and an answer of the wrong shape is un
   expect(refused).toBeInstanceOf(ToolFailed);
   expect(refused).toMatchObject({ code: "run_not_found", tool: "t3_thread_wait" });
   expect(odd).toMatchObject({ code: "unexpected_answer" });
+});
+
+test("a later turn on a thread someone else works in gets a run of its own, never the running one", async () => {
+  writeRuntime(home);
+  const t3 = fakeT3(virtualClock().clock, {
+    tools: {
+      t3_thread_read: () => ({
+        thread: { threadId: "t", status: "running", title: "shared" },
+        items: [],
+        hasMore: false,
+      }),
+      // As T3 0.1.18 answers: `auto` joins the running turn, `queue` waits behind it.
+      t3_thread_send: ({ mode }) =>
+        mode === "queue"
+          ? { threadId: "t", runId: "own", status: "queued", delivery: "queued" }
+          : { threadId: "t", runId: "theirs", status: "running", delivery: "steered" },
+    },
+  });
+  const { session } = await connect(t3.seams, where);
+
+  const reply = await startTurn(
+    session,
+    {
+      thread: "f",
+      turn: "t0002",
+      title: "shared",
+      cwd: home,
+      threadId: "t",
+      model: "default",
+      runtimeMode: "full-access",
+      message: "next",
+    },
+    { stateDir: where.stateDir, env: {} },
+  );
+
+  expect(reply.runId).toBe("own");
 });
 
 test("usable() names why no session can be had: no server, an old server, a refused sign-in", async () => {

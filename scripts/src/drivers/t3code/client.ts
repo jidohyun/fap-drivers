@@ -85,7 +85,7 @@ export const launch = async (session: Session, input: Launch): Promise<Started> 
   return checked("t3_thread_launch", STARTED, await call(session, "t3_thread_launch", args));
 };
 
-export type SendMode = "auto" | "queue" | "steer";
+export type SendMode = "queue" | "steer";
 
 export const send = async (
   session: Session,

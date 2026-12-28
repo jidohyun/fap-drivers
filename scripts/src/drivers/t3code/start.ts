@@ -123,7 +123,8 @@ export const startTurn = async (
     send(session, {
       threadId,
       message: input.message,
-      mode: "auto",
+      // `auto` would join a turn someone else runs in this thread and answer with that run's id.
+      mode: "queue",
       clientRequestId: requestId(input.thread, input.turn, "send"),
       ...schema,
     }),
