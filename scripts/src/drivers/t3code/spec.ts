@@ -203,7 +203,8 @@ export const t3Spec = (
             },
             ack: (frame) => {
               if (frame["id"] !== message.id) return undefined;
-              return resultOf(frame)?.["applied"] === true ? "applied" : "not_applied";
+              const became = resultOf(frame)?.["outcome"];
+              return became === "applied" || became === "unknown" ? became : "not_applied";
             },
           },
     abort: (_id, _ref, state) =>
