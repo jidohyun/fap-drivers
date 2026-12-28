@@ -60,7 +60,8 @@ export type PrintSpec<State> = Identity &
   };
 
 export type PromptAck = "active" | "queued" | { readonly rejected: string };
-export type SteerAck = "applied" | "not_applied";
+/** `unknown`: the harness may have the message, so it is not sent again. */
+export type SteerAck = "applied" | "not_applied" | "unknown";
 
 /** A request frame and the matcher for its reply; `undefined` means "not my reply". */
 export type Exchange<Reply> = {

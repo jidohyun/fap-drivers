@@ -96,14 +96,14 @@ const handle = async (method: string, params: Json): Promise<Json> => {
       follow(params);
       return {};
     case "turn/steer": {
-      const applied = await steerRun(live(), {
+      const outcome = await steerRun(live(), {
         thread: asText(params["thread"]) ?? "",
         steer: asText(params["steer"]) ?? "",
         threadId: asText(params["threadId"]) ?? "",
         runId: asText(params["runId"]) ?? "",
         message: asText(params["message"]) ?? "",
       });
-      return { applied };
+      return { outcome };
     }
     case "turn/interrupt": {
       const runId = asText(params["runId"]) ?? "";

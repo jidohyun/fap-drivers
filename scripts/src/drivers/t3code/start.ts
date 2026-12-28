@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import type { Level } from "../../driver-kit/capabilities.ts";
 import type { Env } from "../../driver-kit/contract.ts";
+import type { SteerAck } from "../../driver-kit/specs.ts";
 import type { Started } from "./answers.ts";
 import {
   createProject,
@@ -10,6 +11,7 @@ import {
   projects,
   rename,
   send,
+  wait,
   type RuntimeMode,
 } from "./client.ts";
 import { recordLaunch } from "./lineage.ts";
@@ -145,24 +147,47 @@ export type SteerInput = {
   readonly message: string;
 };
 
+const STEERABLE = new Set(["running", "waiting"]);
+
 /**
- * Sends a message into the running turn; true when that run took it. T3 starts or queues a run of its
- * own for a steer that comes after the turn ended. Nobody follows that run, and the caller sends the
- * message again as its next turn, so it is stopped here.
+ * Sends a message into the running turn. T3 gives a steer to whichever run the thread has, or starts
+ * one for it, so our run is looked at first: a message it cannot take is not sent, and becomes the
+ * next turn. Our run can still end in between. A message that reached another run was delivered and
+ * is not sent again; a run T3 started for it is stopped, because nobody follows that one.
  */
-export const steerRun = async (session: Session, input: SteerInput): Promise<boolean> => {
+export const steerRun = async (session: Session, input: SteerInput): Promise<SteerAck> => {
   const { thread, steer, threadId, runId, message } = input;
-  const sent = await send(session, {
-    threadId,
-    message,
-    mode: "steer",
-    clientRequestId: requestId(thread, steer, "steer"),
-  });
-  if (sent.delivery === "steered") return sent.runId === runId;
-  await interrupt(session, {
-    threadId,
-    runId: runOf(sent, "t3_thread_send"),
-    clientRequestId: requestId(thread, steer, "late-steer"),
-  });
-  return false;
+  const ours = await wait(session, { threadId, runId, timeoutMs: 1 });
+  if (!STEERABLE.has(ours.status)) return "not_applied";
+  try {
+    const sent = await once(() =>
+      send(session, {
+        threadId,
+        message,
+        mode: "steer",
+        clientRequestId: requestId(thread, steer, "steer"),
+      }),
+    );
+    if (sent.delivery === "steered") return "applied";
+    return await stopStray(session, input, runOf(sent, "t3_thread_send"));
+  } catch (error) {
+    if (error instanceof Unreachable) return "unknown";
+    throw error;
+  }
+};
+
+/** Stops the run T3 started for a steer; one that finished first, or goes on, has the message. */
+const stopStray = async (
+  session: Session,
+  { thread, steer, threadId }: SteerInput,
+  runId: string,
+): Promise<SteerAck> => {
+  try {
+    const clientRequestId = requestId(thread, steer, "late-steer");
+    const stopped = await once(() => interrupt(session, { threadId, runId, clientRequestId }));
+    return stopped.status === "completed" ? "applied" : "not_applied";
+  } catch (error) {
+    if (error instanceof ToolFailed) return "unknown";
+    throw error;
+  }
 };

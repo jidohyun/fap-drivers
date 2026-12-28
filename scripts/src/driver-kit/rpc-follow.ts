@@ -85,6 +85,7 @@ const forwardSteers = async <State>(
       void reply.then((answer) => {
         if (answer === "applied") offer.ack();
         if (answer === "not_applied") offer.refuse();
+        if (answer === "unknown") offer.unknown();
       });
   }
 };

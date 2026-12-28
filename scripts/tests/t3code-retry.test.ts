@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Json } from "../src/core/disk/files.ts";
+import type { SteerAck } from "../src/driver-kit/specs.ts";
 import { connect } from "../src/drivers/t3code/connect.ts";
 import { systemSeams } from "../src/drivers/t3code/seams.ts";
 import { startTurn, steerRun } from "../src/drivers/t3code/start.ts";
@@ -56,35 +58,73 @@ test("a launch whose answer is lost is sent once more as the same write: one thr
   ).toEqual([reply.runId]);
 });
 
-for (const { name, sent, applied, stopped } of [
+type Late = {
+  readonly name: string;
+  /** What T3 says of our run before the steer. */
+  readonly run: string;
+  readonly sent?: Json;
+  readonly stop?: Json;
+  readonly outcome: SteerAck;
+  readonly calls: readonly string[];
+};
+const refused = { refuse: { code: "orchestration_error", message: "no" } };
+const LATE: readonly Late[] = [
   {
-    name: "joins its run",
+    name: "reaches the running turn",
+    run: "running",
     sent: { runId: "ours", delivery: "steered" },
-    applied: true,
-    stopped: [],
+    outcome: "applied",
+    calls: ["send"],
   },
+  { name: "comes before the turn began", run: "queued", outcome: "not_applied", calls: [] },
+  { name: "comes after the turn ended", run: "completed", outcome: "not_applied", calls: [] },
   {
-    name: "comes too late and starts a run",
-    sent: { runId: "stray", delivery: "started" },
-    applied: false,
-    stopped: ["stray"],
-  },
-  {
-    name: "comes too late and joins someone else's run",
+    name: "lands in the turn that began meanwhile",
+    run: "running",
     sent: { runId: "theirs", delivery: "steered" },
-    applied: false,
-    stopped: [],
+    outcome: "applied",
+    calls: ["send"],
   },
-]) {
-  test(`a steer that ${name} is ${applied ? "applied" : "not applied"} and stops ${stopped.length === 0 ? "nothing" : "that run"}`, async () => {
+  {
+    name: "starts a run that is stopped",
+    run: "running",
+    sent: { runId: "stray", delivery: "started" },
+    stop: { runId: "stray", status: "interrupt_requested" },
+    outcome: "not_applied",
+    calls: ["send", "stop stray"],
+  },
+  {
+    name: "starts a run that finishes first",
+    run: "running",
+    sent: { runId: "stray", delivery: "started" },
+    stop: { runId: "stray", status: "completed" },
+    outcome: "applied",
+    calls: ["send", "stop stray"],
+  },
+  {
+    name: "starts a run that cannot be stopped",
+    run: "running",
+    sent: { runId: "stray", delivery: "started" },
+    stop: refused,
+    outcome: "unknown",
+    calls: ["send", "stop stray"],
+  },
+];
+
+for (const { name, run, sent, stop, outcome, calls } of LATE) {
+  test(`a steer that ${name} is ${outcome}`, async () => {
     writeRuntime(base);
-    const interrupted: unknown[] = [];
+    const made: string[] = [];
     const t3 = fakeT3(virtualClock().clock, {
       tools: {
-        t3_thread_send: () => ({ threadId: "t", status: "running", ...sent }),
+        t3_thread_wait: () => ({ threadId: "t", runId: "ours", status: run, timedOut: false }),
+        t3_thread_send: () => {
+          made.push("send");
+          return { threadId: "t", ...sent };
+        },
         t3_thread_interrupt: ({ runId }) => {
-          interrupted.push(runId);
-          return { threadId: "t", runId, status: "interrupt_requested" };
+          made.push(`stop ${String(runId)}`);
+          return { threadId: "t", ...stop };
         },
       },
     });
@@ -99,7 +139,7 @@ for (const { name, sent, applied, stopped } of [
       message: "also this",
     });
 
-    expect(answer).toBe(applied);
-    expect(interrupted).toEqual(stopped);
+    expect(answer).toBe(outcome);
+    expect(made).toEqual([...calls]);
   });
 }
