@@ -136,3 +136,33 @@ export const startTurn = async (
     ...(link === undefined ? {} : { link }),
   };
 };
+
+export type SteerInput = {
+  readonly thread: string;
+  readonly steer: string;
+  readonly threadId: string;
+  readonly runId: string;
+  readonly message: string;
+};
+
+/**
+ * Sends a message into the running turn; true when that run took it. T3 starts or queues a run of its
+ * own for a steer that comes after the turn ended. Nobody follows that run, and the caller sends the
+ * message again as its next turn, so it is stopped here.
+ */
+export const steerRun = async (session: Session, input: SteerInput): Promise<boolean> => {
+  const { thread, steer, threadId, runId, message } = input;
+  const sent = await send(session, {
+    threadId,
+    message,
+    mode: "steer",
+    clientRequestId: requestId(thread, steer, "steer"),
+  });
+  if (sent.delivery === "steered") return sent.runId === runId;
+  await interrupt(session, {
+    threadId,
+    runId: runOf(sent, "t3_thread_send"),
+    clientRequestId: requestId(thread, steer, "late-steer"),
+  });
+  return false;
+};

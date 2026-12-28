@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect } from "../src/drivers/t3code/connect.ts";
 import { systemSeams } from "../src/drivers/t3code/seams.ts";
-import { startTurn } from "../src/drivers/t3code/start.ts";
+import { startTurn, steerRun } from "../src/drivers/t3code/start.ts";
+import { fakeT3, writeRuntime } from "./support/fake-t3-fetch.ts";
 import { FAKE_T3_CLI, serveT3, type Served } from "./support/fake-t3-run.ts";
+import { virtualClock } from "./support/virtual-clock.ts";
 
 let base: string;
 let served: Served | undefined;
@@ -53,3 +55,51 @@ test("a launch whose answer is lost is sent once more as the same write: one thr
       .map((fact) => (fact.kind === "settings" ? fact.turn : "")),
   ).toEqual([reply.runId]);
 });
+
+for (const { name, sent, applied, stopped } of [
+  {
+    name: "joins its run",
+    sent: { runId: "ours", delivery: "steered" },
+    applied: true,
+    stopped: [],
+  },
+  {
+    name: "comes too late and starts a run",
+    sent: { runId: "stray", delivery: "started" },
+    applied: false,
+    stopped: ["stray"],
+  },
+  {
+    name: "comes too late and joins someone else's run",
+    sent: { runId: "theirs", delivery: "steered" },
+    applied: false,
+    stopped: [],
+  },
+]) {
+  test(`a steer that ${name} is ${applied ? "applied" : "not applied"} and stops ${stopped.length === 0 ? "nothing" : "that run"}`, async () => {
+    writeRuntime(base);
+    const interrupted: unknown[] = [];
+    const t3 = fakeT3(virtualClock().clock, {
+      tools: {
+        t3_thread_send: () => ({ threadId: "t", status: "running", ...sent }),
+        t3_thread_interrupt: ({ runId }) => {
+          interrupted.push(runId);
+          return { threadId: "t", runId, status: "interrupt_requested" };
+        },
+      },
+    });
+    const where = { t3: "/bin/t3", env: {}, home: base, stateDir: join(base, "state") };
+    const { session } = await connect(t3.seams, where);
+
+    const answer = await steerRun(session, {
+      thread: "f",
+      steer: "s1",
+      threadId: "t",
+      runId: "ours",
+      message: "also this",
+    });
+
+    expect(answer).toBe(applied);
+    expect(interrupted).toEqual(stopped);
+  });
+}

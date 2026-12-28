@@ -4,12 +4,12 @@ import { asText, isRecord, type Json } from "../../core/disk/files.ts";
 import { ThreadId } from "../../core/primitives/ids.ts";
 import { readRecord, threadPath } from "../../core/thread-store/store.ts";
 import { conforms, s } from "../../../vendor/surface/index.ts";
-import { interrupt, send } from "./client.ts";
+import { interrupt } from "./client.ts";
 import { connect, stateDirOf, Unavailable } from "./connect.ts";
 import { followRun, type Run } from "./follow.ts";
 import { ToolFailed, Unreachable, type Session } from "./mcp.ts";
 import { systemSeams } from "./seams.ts";
-import { requestId, startTurn, type StartInput } from "./start.ts";
+import { requestId, startTurn, steerRun, type StartInput } from "./start.ts";
 
 // The runner's child for T3 Code: one MCP session with the running server, spoken to in
 // newline-delimited JSON on stdio. The runner asks (`initialize`, `turn/start`, `turn/follow`,
@@ -96,18 +96,14 @@ const handle = async (method: string, params: Json): Promise<Json> => {
       follow(params);
       return {};
     case "turn/steer": {
-      const threadId = asText(params["threadId"]) ?? "";
-      const steered = await send(live(), {
-        threadId,
+      const applied = await steerRun(live(), {
+        thread: asText(params["thread"]) ?? "",
+        steer: asText(params["steer"]) ?? "",
+        threadId: asText(params["threadId"]) ?? "",
+        runId: asText(params["runId"]) ?? "",
         message: asText(params["message"]) ?? "",
-        mode: "steer",
-        clientRequestId: requestId(
-          asText(params["thread"]) ?? "",
-          asText(params["steer"]) ?? "",
-          "steer",
-        ),
       });
-      return { applied: steered.delivery === "steered" && steered.runId === params["runId"] };
+      return { applied };
     }
     case "turn/interrupt": {
       const runId = asText(params["runId"]) ?? "";
