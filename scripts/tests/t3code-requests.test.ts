@@ -70,7 +70,7 @@ test("a question nobody answers goes back with no answers, as the preset decline
 });
 
 // A T3 thread that runs, asks, and then either finishes or waits on an approval.
-const scripted = (ending: "question" | "approval") => {
+const scripted = (ending: "question" | "approval", first = "waiting") => {
   const calls: { readonly tool: string; readonly args: Json }[] = [];
   let waited = 0;
   const thread = (pending: number) => ({
@@ -89,7 +89,7 @@ const scripted = (ending: "question" | "approval") => {
           return {
             threadId: "t",
             runId: "r",
-            status: waited === 1 ? "waiting" : "completed",
+            status: waited === 1 ? first : "completed",
             timedOut: false,
           };
         case "t3_thread_read":
@@ -161,4 +161,18 @@ test("an approval waiting with no question to answer ends the follow with t3/app
   expect(said).toEqual([
     { method: "t3/approval", params: { runId: "r", link: "https://app.t3.codes/threads/ENV/t" } },
   ]);
+});
+
+test("while our run waits behind someone else's turn, their question and approval are left to them", async () => {
+  const { session, calls } = scripted("question", "queued");
+  const said: Json[] = [];
+
+  await followRun(
+    session,
+    { threadId: "t", runId: "r", floor: -1, structured: false },
+    { emit: (sent) => said.push(sent), ask: () => Promise.reject(new Error("not our question")) },
+  );
+
+  expect(calls.some((call) => call.tool === "t3_pending_request")).toBe(false);
+  expect(said.map((each) => each["method"])).toEqual(["t3/settled"]);
 });

@@ -11,6 +11,8 @@ import type { Session } from "./mcp.ts";
 
 export const POLL_MS = 10_000;
 const ENDED = new Set(["completed", "interrupted", "failed", "cancelled", "rolled_back", "idle"]);
+/** Our run has not begun: what the thread asks meanwhile belongs to the turn before it. */
+const NOT_BEGUN = new Set(["queued", "preparing"]);
 const FINAL_ITEM = new Set(["completed", "failed", "cancelled", "interrupted", "declined"]);
 
 export type Run = {
@@ -117,6 +119,7 @@ export const followRun = async (session: Session, run: Run, io: FollowIo): Promi
       });
       return;
     }
+    if (NOT_BEGUN.has(waited.status)) continue;
     const asking = waited.status === "waiting" || (view.pendingRequestCount ?? 0) > 0;
     if (asking && (await questions(session, run, view, asked, io))) {
       io.emit({ method: "t3/approval", params: { runId: run.runId, ...where } });
