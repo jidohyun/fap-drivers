@@ -9,8 +9,17 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  verify:
+  checks:
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [static, strict, 1/4, 2/4, 3/4, 4/4]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -25,6 +34,24 @@ jobs:
         with:
           bun-version: "1.5.0"
       - run: bun install --frozen-lockfile
-      - run: bun run verify
-      - name: Check strict link serialization
-        run: FAP_DRIVERS_LINK_STRICT=1 bun test tests/characterization tests/link-seam.test.ts --timeout 30000
+      - if: matrix.check == 'static'
+        run: bun run verify:static
+      - if: matrix.check == 'strict'
+        run: bun run test:strict
+      # File durations in ms from master run 52423269944. Refresh from scripts/
+      # with bun run test --timings=tools/test-timings.json --update-timings.
+      - if: matrix.check != 'static' && matrix.check != 'strict'
+        run: bun run test --shard=${{ matrix.check }} --timings=tools/test-timings.json
+
+  verify:
+    needs: checks
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every check to succeed
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: |
+          echo "Static checks, four test shards and strict link serialization — $RESULT" >> "$GITHUB_STEP_SUMMARY"
+          test "$RESULT" = success
