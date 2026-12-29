@@ -355,6 +355,7 @@ OpenCode through `opencode acp` (1.19.6), a built-in spec on the generic ACP wir
 - Surface: `acp-v1`. The capabilities are what the agent answers to `initialize`: resume, load, fork, list and close of sessions.
 - Presets: OpenCode's own modes, set through its `mode` option. `full-access` is `build` and `read-only` is `plan`. OpenCode has no mode for `auto` or `accept-edits`, so those are not offered.
 - Models: OpenCode's `model` option lists them as `provider/model`, its free `opencode/*` models among them.
+- Usage: `none`. OpenCode's prompt reply counts only the last model request of the turn, so its token counts are not reported; the session's cost is.
 - Its database: when a probe fails with "Database is not empty and has no session table", leave OpenCode's own database alone and give the agent a fresh data folder, the same one on every call: `XDG_DATA_HOME` set to a new empty folder and `OPENCODE_DB=opencode.db` in a spec's `env` (the `probe_failed` row's `next_action` says the same).
 
 ## t3code
