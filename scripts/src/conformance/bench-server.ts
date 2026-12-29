@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, watch } from "node:fs";
 import { dirname } from "node:path";
+import { RESCAN_MS } from "../core/disk/tail.ts";
 import { endGroup } from "../core/process/group-ending.ts";
 import { WAIT_MS } from "./waits.ts";
 
@@ -71,8 +72,13 @@ const spawnServer = (
   const timer = setTimeout(() => {
     end(new Error(`the bench's server never created ${ready}`));
   }, WAIT_MS);
+  // A watch can miss the change that made the path, and one of a folder made anew reports nothing.
+  const rescan = setInterval(() => {
+    if (existsSync(ready)) end();
+  }, RESCAN_MS);
   function end(error?: Error): void {
     clearTimeout(timer);
+    clearInterval(rescan);
     watcher.close();
     if (error === undefined) settled.resolve();
     else settled.reject(error);
