@@ -236,6 +236,34 @@ test("a cwd that is no folder on this machine looks up only the home's memory", 
   expect(handed.memory_dirs).toEqual([homeMemory]);
 });
 
+test("named memory folders replace the lookup of the working folder and the home", async () => {
+  addNote(memoryDirFor(workspace), "system/rules.md", "House rules.");
+  addNote(memoryDirFor(home), "reference/facts.md", "A durable fact.");
+  const elsewhere = join(base, "elsewhere");
+  mkdirSync(elsewhere);
+  const named = memoryDirFor(elsewhere);
+  addNote(named, "system/other.md", "Other rules.");
+
+  const handed = await build("index", { memory: { dirs: [named, named] } });
+
+  expect(handed.memory_dirs).toEqual([named]);
+  expect(handed.context).toContain("Other rules.");
+  expect(handed.context).not.toContain("House rules.");
+  expect(handed.context).not.toContain("A durable fact.");
+});
+
+test("an empty memory list hands no memory over", async () => {
+  addNote(memoryDirFor(workspace), "system/rules.md", "House rules.");
+  addNote(memoryDirFor(home), "reference/facts.md", "A durable fact.");
+
+  const handed = await build("skill-dir", { memory: { dirs: [] } });
+
+  expect(handed.memory_dirs).toEqual([]);
+  const rule = readFileSync(join(threadDir, "handover", "AGENTS.md"), "utf8");
+  expect(rule).not.toContain("House rules.");
+  expect(rule).not.toContain("A durable fact.");
+});
+
 test("handover none hands no skill over but still writes the rule", async () => {
   addSkill("alpha", "Does alpha things.");
 

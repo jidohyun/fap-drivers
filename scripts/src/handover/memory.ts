@@ -37,18 +37,20 @@ const ancestors = (path: string): string[] => {
   return parent === path ? [path] : [path, ...ancestors(parent)];
 };
 
-// A cwd on another machine (a relay thread) has no memory here, so only the home is looked up.
+// Named folders are handed over as named, with no lookup beside them. A cwd on another machine
+// (a relay thread) has no memory here, so only the home is looked up.
 export const memoryDirs = (place: MemoryPlace): string[] => {
+  if (place.memory !== "auto") {
+    const missing = place.memory.dirs.filter((dir) => !existsSync(dir));
+    if (missing.length === 0) return [...new Set(place.memory.dirs)];
+    throw new Refusal("invalid_arguments", `No memory folder at ${missing.join(", ")}.`);
+  }
   const local = statSync(place.cwd, { throwIfNoEntry: false })?.isDirectory() === true;
   const near = local ? ancestors(realpathSync(place.cwd)) : [];
   const folders = new Set([...near, realpathSync(place.home)]);
-  const found = [...folders]
+  return [...folders]
     .map((folder) => join(place.memory_root, memoryKey(folder), "repo"))
     .filter((dir) => existsSync(dir));
-  if (place.memory === "auto") return found;
-  const missing = place.memory.dirs.filter((dir) => !existsSync(dir));
-  if (missing.length === 0) return [...new Set([...place.memory.dirs, ...found])];
-  throw new Refusal("invalid_arguments", `No memory folder at ${missing.join(", ")}.`);
 };
 
 const noteOf = async (dir: string, path: string): Promise<Note> => ({
