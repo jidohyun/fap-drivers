@@ -150,7 +150,7 @@ export const acpDriver = (spec: FapSpec, kit: DriverKit): Driver => {
     const surfaceCeiling = ceilingOf(spec, version);
     const driver = kit.rpcDriver<AcpTurn>({
       ...identity,
-      ...acpWire(version, spec.acp ?? {}, launch),
+      ...acpWire(version, spec.acp ?? {}, launch, spec.usage),
     });
     // The cached initialize answer is shared by every client. Only the request process
     // below may see the calling client's environment.

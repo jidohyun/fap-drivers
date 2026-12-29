@@ -67,6 +67,41 @@ for (const recording of ["gemini-acp-turn", "opencode-acp-turn"] as const)
     }
   });
 
+test("the built-in opencode spec reports no token usage, for its prompt reply counts one model request", async () => {
+  const drivers = join(rig.base, "drivers");
+  mkdirSync(drivers, { recursive: true });
+  chmodSync(REPLAY, 0o755);
+  const opencode = parseSpec(
+    readFileSync(join(import.meta.dir, "..", "src", "drivers", "opencode.json"), "utf8"),
+  );
+  if ("reason" in opencode) throw new Error(opencode.reason);
+  const spec = { ...opencode, id: "recorded-opencode", command: [REPLAY] };
+  writeFileSync(join(drivers, "recorded-opencode.json"), JSON.stringify(spec));
+  rig.set("REPLAY_ACP", join(WIRE, "opencode-acp-turn.ndjson"));
+  const client = connect({ env: { ...testEnv(rig), FAP_DRIVERS_PATH: drivers }, home: rig.base });
+  try {
+    const { thread } = ok(
+      await client.thread_create({ harness: "recorded-opencode", prompt: "go" }),
+    ).thread;
+    const { turn } = ok(await client.thread_read({ thread, wait_ms: WAIT_MS }));
+    const counts: unknown[] = [];
+    for await (const event of client.events({
+      thread,
+      replay: true,
+      until_idle: true,
+      vocabulary: 2,
+    }))
+      if (event.kind === "usage") counts.push(event.input_tokens);
+
+    expect(turn).toMatchObject({ status: "success", response: expect.stringContaining("DONE") });
+    expect(turn?.usage).toBeUndefined();
+    // What is left is the context size and cost of the session's own usage updates.
+    expect(counts.filter((count) => count !== undefined)).toEqual([]);
+  } finally {
+    await quietAll(client);
+  }
+});
+
 // Claude Code through claude-agent-acp 0.113.0, recorded live on each ACP version (four turns, a
 // runner each; sanitized as dev/acp-record.ts writes). Its first turn plays back on the built-in
 // claude-acp spec under accept-edits: the edit's tool calls, the answer, and the cost the agent

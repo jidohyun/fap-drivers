@@ -5,7 +5,9 @@ import type {
   Recorded,
   ThreadContext,
   TurnInput,
+  TurnOutcome,
 } from "../../driver-kit/contract.ts";
+import type { Capabilities } from "../../driver-kit/capabilities.ts";
 import type { AcpBlock } from "../../driver-kit/fap-spec.ts";
 import { StartRefused, type Ask, type RpcCommand, type RpcSpec } from "../../driver-kit/specs.ts";
 import { replayer, type Replayer } from "./adopt.ts";
@@ -60,7 +62,21 @@ export const turnKey = (session: string, turn: string): string => {
   return `${new Bun.CryptoHasher("sha256").update(session).digest("hex")}:${turn}`;
 };
 
-export const acpWire = (version: AcpVersion, block: AcpBlock, launch: AcpLaunch): Wire => {
+/**
+ * `usage: "none"` is a spec's word that its agent's counts are not the turn's (OpenCode sends those
+ * of the last model request alone), so none of them is told.
+ */
+export const acpWire = (
+  version: AcpVersion,
+  block: AcpBlock,
+  launch: AcpLaunch,
+  usage: Capabilities["usage"] = "tokens",
+): Wire => {
+  const counted = (outcome: TurnOutcome): TurnOutcome => {
+    if (usage !== "none") return outcome;
+    const { usage: _partial, ...rest } = outcome;
+    return rest;
+  };
   // One child serves one thread, and its session is known from \`opened\` until the child is
   // gone: the turn, the steer and the answers to the agent's requests read it by its id.
   const sessions = new Map<string, Session>();
@@ -200,8 +216,13 @@ export const acpWire = (version: AcpVersion, block: AcpBlock, launch: AcpLaunch)
     // session/status says whether the agent holds the session, not whether its turn ended.
     ...(version === "v2"
       ? {
-          recover: (turn: TurnInput, recorded: Recorded, ask: Ask) =>
-            recoverTurn(turn, recorded, ask, [...sessions.values()].at(-1), telling),
+          recover: async (turn: TurnInput, recorded: Recorded, ask: Ask) => {
+            const last = [...sessions.values()].at(-1);
+            const found = await recoverTurn(turn, recorded, ask, last, telling);
+            return found?.kind === "finished"
+              ? { ...found, outcome: counted(found.outcome) }
+              : found;
+          },
         }
       : {}),
     // The client side the host serves for the child's life: the agent's requests (peer.ts), one
@@ -230,7 +251,8 @@ export const acpWire = (version: AcpVersion, block: AcpBlock, launch: AcpLaunch)
     },
     // The session's options reach the log with the first frame of its first turn.
     reduce: (state, frame) => {
-      const [next, events] = reduceTurn(state, frame);
+      const [next, said] = reduceTurn(state, frame);
+      const events = usage === "none" ? said.filter((event) => event.type !== "usage") : said;
       const session = state.session;
       if (session === undefined || session.told.done) return [next, events];
       session.told.done = true;
@@ -251,7 +273,7 @@ export const acpWire = (version: AcpVersion, block: AcpBlock, launch: AcpLaunch)
     },
     session: () => undefined,
     settled: settledTurn,
-    finish: finishTurn,
+    finish: async (state) => counted(await finishTurn(state)),
   };
 };
 

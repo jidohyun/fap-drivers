@@ -4,7 +4,7 @@
   "label": "OpenCode over ACP (opencode acp)",
   "wire": "acp",
   "command": ["opencode", "acp"],
-  "usage": "tokens",
+  "usage": "none",
   "acp": {
     "versions": [1],
     "presets": {
