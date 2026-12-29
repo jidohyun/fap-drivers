@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { connect, type Harness, type Result } from "../../sdk.ts";
 import { KIT_ENV } from "../../src/conformance/protocol.ts";
@@ -54,18 +54,10 @@ const writeDrivers = (base: string): string => {
   return dir;
 };
 
-// No test may reach a real harness, the account relay or another machine. The names the
-// built-in drivers and the reach look up therefore resolve, ahead of the real PATH, to stand-ins
-// that fail at once; a test that needs one of them answers puts its own ahead of these.
-const STAND_INS = ["agy", "claude", "codex", "fx", "omp", "omo", "senpi", "pi", "hc", "ssh"];
-
-const writeStandIns = (base: string): string => {
+// Where a test puts a program of its own, ahead of the stand-ins of every test (stand-ins.ts).
+const ownPrograms = (base: string): string => {
   const dir = join(base, "stand-ins");
   mkdirSync(dir, { recursive: true });
-  for (const name of STAND_INS) {
-    writeFileSync(join(dir, name), "#!/bin/sh\nexit 1\n");
-    chmodSync(join(dir, name), 0o755);
-  }
   return dir;
 };
 
@@ -79,7 +71,7 @@ export const testEnv = (rig: Rig): Record<string, string> => ({
     ),
   ),
   ...rig.env,
-  PATH: `${writeStandIns(rig.base)}:${process.env["PATH"] ?? ""}`,
+  PATH: `${ownPrograms(rig.base)}:${process.env["PATH"] ?? ""}`,
   HOME: rig.base,
   FAP_DRIVERS_STATE: join(rig.base, "state"),
   FAP_DRIVERS_WORKSPACE: rig.base,
