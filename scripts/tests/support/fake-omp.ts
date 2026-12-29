@@ -21,6 +21,7 @@ import { isRecord, type Json } from "../../src/core/disk/files.ts";
 //   FAKE_OMP_WIRE=model_error  the turn replays the assistant failure of
 //                              omp-json-model-error.ndjson and a `prompt_result` with a bare
 //                              `status: "error"`, so the upstream text is only in the message;
+//   FAKE_OMP_WIRE=retried      that assistant failure, and then the answer of a retry that worked;
 //   FAKE_OMP_WIRE=v17          a turn ends the way omp before 18 ends it: `agent_end`, no
 //                              `prompt_result` and no `session_settled`.
 //   FAKE_OMP_EXIT=<code>       the process exits with that code right after acking a prompt.
@@ -149,6 +150,11 @@ const run = async (id: string, message: string): Promise<void> => {
     for (const line of failed) emit(parse(line));
     settle(id, "error", {});
   } else {
+    if (env["FAKE_OMP_WIRE"] === "retried")
+      for (const line of failed) {
+        const frame = parse(line);
+        emit(frame["type"] === "agent_end" ? { ...frame, isTerminal: false } : frame);
+      }
     lastAnswer = `${answerOf(message)}${turn.steers.map((text) => ` steer: ${text}`).join("")}${tools.map((tool) => ` ${tool}`).join("")}`;
     if (env["FAKE_OMP_WIRE"] === "v17") {
       // omp before 18: the turn's frames, then `agent_end`, and no `prompt_result`.

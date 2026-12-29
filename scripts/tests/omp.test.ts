@@ -112,6 +112,14 @@ test("an assistant message that stopped with an error is an error turn with the 
   expect(turn).toMatchObject({ status: "error", error: expect.stringContaining(UPSTREAM_ERROR) });
 });
 
+test("a turn that answers after a failed model request it retried is a success", async () => {
+  const turn = await firstTurn(clientWith({ FAKE_OMP_WIRE: "retried" }));
+
+  expect(turn?.status).toBe("success");
+  expect(turn?.error).toBeUndefined();
+  expect(turn?.response).toBe("omp: go");
+});
+
 test("omp exiting before its prompt result is an error turn naming the exit code", async () => {
   const turn = await firstTurn(clientWith({ FAKE_OMP_EXIT: "7" }));
 
