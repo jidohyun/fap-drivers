@@ -233,6 +233,7 @@ test.each([
       writeFileSync(
         join(rig.base, "stand-ins", "hc"),
         `#!/bin/sh\nprintf '%s' '${stderr}' >&2\nexit 5\n`,
+        { mode: 0o755 },
       );
       const settings = connect({
         home: rig.base,
@@ -275,6 +276,7 @@ done
 printf '%s' '${full.stderr}' >&2
 exit 5
 `,
+      { mode: 0o755 },
     );
     const settings = connect({
       home: rig.base,

@@ -1,4 +1,5 @@
 [test]
 # The enrolment audit is installed in every test process; it records only where a test names
 # WRITE_AUDIT and FAP_DRIVERS_STATE (tests/support/enrolment.ts says what it covers).
-preload = ["./tests/support/enrolment.ts"]
+# The stand-ins keep every test off the harnesses installed on this machine.
+preload = ["./tests/support/stand-ins.ts", "./tests/support/enrolment.ts"]
