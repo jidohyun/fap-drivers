@@ -115,7 +115,12 @@ const reply = (state: Omp, frame: Frame): Omp => {
 };
 
 const messageEnd = (state: Omp, message: Frame): Omp => {
-  if (message["role"] !== "assistant" || message["stopReason"] !== "error") return state;
+  if (message["role"] !== "assistant") return state;
+  if (message["stopReason"] !== "error") {
+    // omp retries inside a turn, so an answer after an error recovered from it.
+    const { failure: _recovered, ...rest } = state;
+    return rest;
+  }
   return { ...state, failure: asText(message["errorMessage"]) ?? "omp stopped with an error" };
 };
 
@@ -125,7 +130,8 @@ const agentEnd = (state: Omp, frame: Frame): Omp => {
   const stop = last === undefined ? undefined : asText(last["stopReason"]);
   return {
     ...(last === undefined ? state : messageEnd(state, last)),
-    ended: true,
+    // omp says when a run goes on after this frame, as it does before a retry.
+    ended: frame["isTerminal"] !== false,
     ...(stop === undefined ? {} : { stop }),
   };
 };
